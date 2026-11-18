@@ -24,8 +24,8 @@
 # Calamares installer and must never land on an installed desktop.
 
 pkgname=maze-meta
-pkgver=1.11.0
-pkgrel=1
+pkgver=1.12.0
+pkgrel=2
 pkgdesc="Maze Linux metapackage — pulls in every default Maze package (config, branding, apps, security tooling)"
 arch=('any')
 url="https://mazelinux.berkkucukk.com.tr"
