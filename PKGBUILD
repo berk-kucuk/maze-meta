@@ -123,7 +123,7 @@ depends=(
   # Fast Steam shader pre-compilation, bigger shader caches, GameMode with a
   # sched_ext gaming scheduler, ntsync, MangoHud, gamescope. No global security
   # relaxation: anything that trades security for speed is scoped to a running
-  # game. Does NOT pull in Steam itself (the ISO lists it).
+  # game. Does NOT pull in Steam itself (not preinstalled: `pacman -S steam`).
   'maze-gaming'
   # ── Curated third-party security tooling ───────────────────────────────
   'firejail'          # application sandbox
