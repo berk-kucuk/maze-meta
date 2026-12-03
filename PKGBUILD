@@ -24,8 +24,8 @@
 # Calamares installer and must never land on an installed desktop.
 
 pkgname=maze-meta
-pkgver=1.12.0
-pkgrel=2
+pkgver=1.13.0
+pkgrel=1
 pkgdesc="Maze Linux metapackage — pulls in every default Maze package (config, branding, apps, security tooling)"
 arch=('any')
 url="https://mazelinux.berkkucukk.com.tr"
@@ -125,6 +125,12 @@ depends=(
   # relaxation: anything that trades security for speed is scoped to a running
   # game. Does NOT pull in Steam itself (not preinstalled: `pacman -S steam`).
   'maze-gaming'
+  # ── Desktop settings ───────────────────────────────────────────────────
+  # The "Boot Splash Screen" page in KDE System Settings, where the user picks
+  # one of the Maze boot animations (maze-branding). On its own its choice would
+  # never reach the boot image; maze-secureboot's maze-splash-sync.path rebuilds
+  # the UKI when the setting changes.
+  'plymouth-kcm'
   # ── Curated third-party security tooling ───────────────────────────────
   'firejail'          # application sandbox
   # ── Updates ────────────────────────────────────────────────────────────
