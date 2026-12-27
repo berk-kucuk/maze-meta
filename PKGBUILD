@@ -2,51 +2,52 @@
 #
 # maze-meta — the single source of truth for "what is a Maze Linux system".
 #
-# This is a pure metapackage: it ships NO files, it only `depends` on every
-# package that defines the Maze desktop (its own maze-* config/branding/apps
-# plus a few curated third-party tools like firejail). Installing it pulls the
-# whole set in; pacman skips anything already present.
+# Three pure metapackages, no files in any of them:
+#
+#   maze-meta         the system itself: boot chain, snapshots, hardening,
+#                     desktop configuration, terminal, recovery kernel. It also
+#                     depends on `maze-apps`.
+#   maze-apps         every default Maze application (hard dependencies).
+#   maze-apps-custom  stands in for maze-apps (provides + conflicts) but only
+#                     lists the applications as OPTIONAL. Installing it removes
+#                     nothing; it makes every application removable on its own.
+#
+# Why maze-apps-custom exists: with only hard dependencies, pacman refuses to
+# remove a single application, and the one way out was to remove maze-meta —
+# which took the desktop with it (-Rns) and ended the delivery of new defaults.
+# The applications stay optional dependencies there, so pacman does not report
+# them as orphans and an orphan clean-up leaves them alone.
 #
 # Why it exists — pushing new defaults to ALREADY-INSTALLED systems:
 #   `pacman -Syu` only updates installed packages and pulls their NEW deps. A
 #   brand-new standalone package is never auto-installed. So to add a package to
-#   every existing Maze machine, add it to THIS file's depends and bump pkgrel:
-#   on the next `pacman -Syu`, maze-meta updates and pacman installs the new
-#   dependency automatically. One place to manage every default package.
+#   every existing Maze machine, add it to `depends` of maze-meta (system) or to
+#   `_apps` (application) below and bump pkgrel: on the next `pacman -Syu` the
+#   metapackage updates and pacman installs the new dependency automatically.
+#   A machine on maze-apps-custom chose its own set and is not given new apps.
+#   Publish the new package BEFORE this one (`maze-publish add` checks it).
 #
 # Delivery:
 #   * New ISOs: list `maze-meta` in packages.x86_64 (it pulls the rest).
-#   * Existing systems: they must already HAVE maze-meta for the update to reach
-#     them — bootstrap it once by making an always-installed package (maze-tools)
-#     depend on maze-meta. After that, editing this depends list is enough.
+#   * Existing systems: every ISO since September 2026 ships maze-meta. A machine
+#     without it (older, or removed by hand) is not reached by an update;
+#     maze-doctor reports that and names the command: pacman -S maze-meta
 #
 # NOTE: maze-installer is intentionally NOT listed — it is the live-ISO-only
 # Calamares installer and must never land on an installed desktop.
 
-pkgname=maze-meta
-pkgver=1.13.0
+pkgbase=maze-meta
+pkgname=('maze-meta' 'maze-apps' 'maze-apps-custom')
+pkgver=1.14.0
 pkgrel=1
-pkgdesc="Maze Linux metapackage — pulls in every default Maze package (config, branding, apps, security tooling)"
 arch=('any')
-url="https://mazelinux.berkkucukk.com.tr"
-license=('GPL3')
-depends=(
-  # ── Maze configuration & branding ──────────────────────────────────────
-  'maze-branding'
-  'maze-hardening'
-  'maze-plasma-config'
-  # Listed here ON PURPOSE. This is the one subsystem whose failure mode is
-  # "the machine does not boot", and a maze-meta dependency is what gives
-  # ALREADY-INSTALLED machines an update path for it (they were shipped the
-  # same scripts as unowned files by the installer; the package takes over).
-  'maze-secureboot'
-  # Automatic btrfs snapshots around every pacman transaction. Covers the half
-  # maze-secureboot does not: a bad library or a half-applied upgrade leaves a
-  # running system unusable without ever touching the boot chain.
-  'maze-snapshots'
-  'maze-tools'
-  'mazelinux-keyring'
-  # ── Maze applications ──────────────────────────────────────────────────
+url="https://mazelinux.com.tr"
+license=('GPL-3.0-only')
+source=()
+
+# The default applications. One list for both maze-apps and maze-apps-custom, so
+# the two can never disagree.
+_apps=(
   'maze-guard'        # network security monitor (MITM / MAC / firewall)
   'entropy-shield'
   'qlam'
@@ -83,10 +84,6 @@ depends=(
   # unprivileged bubblewrap sandbox with no network, no real home and no
   # D-Bus; deleted when the app closes. No root, no service.
   'maze-glovebox'
-  # The default terminal (QTerminal fork): paste guard, Tor and incognito
-  # tabs, OLED window. maze-plasma-config >= 1.2.6 makes it the terminal
-  # Dolphin, KRunner and Ctrl+Alt+T open; Konsole stays installed.
-  'maze-terminal'
   # AI Usage widget: plan limits for coding agents (Claude Code / Desktop,
   # Codex, Gemini CLI, Copilot, OpenCode). INSTALLED, but deliberately NOT
   # placed on the panel by maze-plasma-config: most Maze users are not
@@ -106,49 +103,84 @@ depends=(
   # cannot install either of them without being asked. They stay in the
   # [mazelinux] repo and remain one `pacman -S` away for anyone who wants them.
   # Both now show a notice the first time the cloud backend is used.
-  # ── Recovery kernel ────────────────────────────────────────────────────
-  # A SECOND, independent kernel, kept permanently. With one kernel installed, a
-  # bad update is a live-USB recovery; with two, the previous known-good image is
-  # already built and signed on the ESP. maze-sb-sign keeps mainline as the boot
-  # default (it picks the highest version) and leaves every installed kernel's
-  # UKI in place, so this costs one extra image on the ESP and nothing else.
-  # No -headers here any more. NVIDIA comes prebuilt from Arch (nvidia-open /
-  # nvidia-open-lts) — maze-gpu-driver installs headers itself on the DKMS path
-  # it still uses for non-Arch kernels — and the installer keeps
-  # broadcom-wl-dkms, marking both header packages explicit, only on machines
-  # with Broadcom wireless. Depending on them here made every machine download
-  # and keep ~60 MB of LTS headers per kernel update for nothing.
-  'linux-lts'
   # ── Gaming ─────────────────────────────────────────────────────────────
   # Fast Steam shader pre-compilation, bigger shader caches, GameMode with a
   # sched_ext gaming scheduler, ntsync, MangoHud, gamescope. No global security
   # relaxation: anything that trades security for speed is scoped to a running
   # game. Does NOT pull in Steam itself (not preinstalled: `pacman -S steam`).
   'maze-gaming'
-  # ── Desktop settings ───────────────────────────────────────────────────
-  # The "Boot Splash Screen" page in KDE System Settings, where the user picks
-  # one of the Maze boot animations (maze-branding). On its own its choice would
-  # never reach the boot image; maze-secureboot's maze-splash-sync.path rebuilds
-  # the UKI when the setting changes.
-  'plymouth-kcm'
   # ── Curated third-party security tooling ───────────────────────────────
   'firejail'          # application sandbox
-  # ── Updates ────────────────────────────────────────────────────────────
-  # paru, from [mazelinux]. Maze's own update instructions (the installer's
-  # summary, maze-doctor) say `paru -Syu`, because several default desktop
-  # apps come from the AUR and pacman alone never updates them. A machine
-  # without paru cannot follow that — and machines installed from ISOs that
-  # predate paru being in the repo may not have it. As a dependency here every
-  # Maze machine gets it, and gets it updated by pacman from now on.
-  'paru'
   # NOT listed: said360. It is a decorative Plasma widget, not a security
   # tool, and not part of the default Maze desktop. It stays in [mazelinux]
   # for anyone who installs it by hand; dropping it here leaves it on machines
   # that already have it (it simply becomes an orphan dependency).
-  )
-source=()
+)
 
-# Metapackage: no payload. package() must exist, but installs nothing.
-package() {
-  :
+package_maze-meta() {
+  pkgdesc="Maze Linux metapackage — the Maze system set (boot chain, snapshots, hardening, desktop) and the default apps"
+  depends=(
+    # ── Maze configuration & branding ──────────────────────────────────────
+    'maze-branding'
+    'maze-hardening'
+    'maze-plasma-config'
+    # Listed here ON PURPOSE. This is the one subsystem whose failure mode is
+    # "the machine does not boot", and a maze-meta dependency is what gives
+    # ALREADY-INSTALLED machines an update path for it (they were shipped the
+    # same scripts as unowned files by the installer; the package takes over).
+    'maze-secureboot'
+    # Automatic btrfs snapshots around every pacman transaction. Covers the half
+    # maze-secureboot does not: a bad library or a half-applied upgrade leaves a
+    # running system unusable without ever touching the boot chain.
+    'maze-snapshots'
+    'maze-tools'
+    'mazelinux-keyring'
+    # The default terminal (QTerminal fork): paste guard, Tor and incognito
+    # tabs, OLED window. maze-plasma-config >= 1.2.6 makes it the terminal
+    # Dolphin, KRunner and Ctrl+Alt+T open; Konsole stays installed.
+    'maze-terminal'
+    # ── Recovery kernel ────────────────────────────────────────────────────
+    # A SECOND, independent kernel, kept permanently. With one kernel installed, a
+    # bad update is a live-USB recovery; with two, the previous known-good image is
+    # already built and signed on the ESP. maze-sb-sign keeps mainline as the boot
+    # default (it picks the highest version) and leaves every installed kernel's
+    # UKI in place, so this costs one extra image on the ESP and nothing else.
+    # No -headers here any more. NVIDIA comes prebuilt from Arch (nvidia-open /
+    # nvidia-open-lts) — maze-gpu-driver installs headers itself on the DKMS path
+    # it still uses for non-Arch kernels — and the installer keeps
+    # broadcom-wl-dkms, marking both header packages explicit, only on machines
+    # with Broadcom wireless. Depending on them here made every machine download
+    # and keep ~60 MB of LTS headers per kernel update for nothing.
+    'linux-lts'
+    # ── Desktop settings ───────────────────────────────────────────────────
+    # The "Boot Splash Screen" page in KDE System Settings, where the user picks
+    # one of the Maze boot animations (maze-branding). On its own its choice would
+    # never reach the boot image; maze-secureboot's maze-splash-sync.path rebuilds
+    # the UKI when the setting changes.
+    'plymouth-kcm'
+    # ── Updates ────────────────────────────────────────────────────────────
+    # paru, from [mazelinux]. Maze's own update instructions (the installer's
+    # summary, maze-doctor) say `paru -Syu`, because several default desktop
+    # apps come from the AUR and pacman alone never updates them. A machine
+    # without paru cannot follow that — and machines installed from ISOs that
+    # predate paru being in the repo may not have it. As a dependency here every
+    # Maze machine gets it, and gets it updated by pacman from now on.
+    'paru'
+    # ── Default applications ───────────────────────────────────────────────
+    # Provided by maze-apps (everything) or maze-apps-custom (the user's choice).
+    # Unversioned on purpose: either one must satisfy it.
+    'maze-apps'
+  )
+}
+
+package_maze-apps() {
+  pkgdesc="Maze Linux metapackage — every default Maze application"
+  depends=("${_apps[@]}")
+}
+
+package_maze-apps-custom() {
+  pkgdesc="Replaces maze-apps when you want to remove default Maze applications one by one"
+  provides=("maze-apps=${pkgver}")
+  conflicts=('maze-apps')
+  optdepends=("${_apps[@]/%/: default Maze application}")
 }
